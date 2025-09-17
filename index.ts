@@ -1,8 +1,21 @@
 import { App } from "@slack/bolt";
+import { mkdir } from "node:fs/promises";
 
 const dm = 'D06TCDF7AH5';
 
 const path = "./data/tracking.json";
+
+// create data, history, and threads directories if they don't exist
+await mkdir("./data", { recursive: true });
+await mkdir("./history", { recursive: true });
+await mkdir("./threads", { recursive: true });
+
+// create tracking.json if it doesn't exist
+try {
+    await Bun.file(path).json();
+} catch {
+    await Bun.write(path, JSON.stringify({ nextCursor: undefined, progress: 0 }, null, 2));
+}    
 
 const file = Bun.file(path);
 const contents = await file.json();
@@ -49,6 +62,11 @@ async function processThreads(file: string) {
 }
 
 async function fetchSlackHistory(cursor?: string) {
+    if (contents.nextCursor === 'complete') {
+        console.log(`process already complete, exiting`);
+        return true;
+    }
+
     console.log(`paging... current cursor: ${cursor}. progress: ${contents.progress || 0}`);
 
     const history = await app.client.conversations.history({
@@ -75,6 +93,7 @@ async function fetchSlackHistory(cursor?: string) {
         } else {
             if (!history.has_more) {
                 console.log(`process complete, no more history to fetch`);
+                setNextCursor('complete')
                 return true;
             }
 
